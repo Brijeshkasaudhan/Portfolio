@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      try {
+        var saved = localStorage.getItem('bk-theme');
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          if (saved === 'light') meta.content = 'light';
+          else if (saved === 'dark') meta.content = 'dark';
+          else if (saved === 'system') meta.content = 'light dark';
+          else meta.content = 'dark';
+        }
+      } catch (e) {}
+    </script>
+
+    <title>Brijesh Kasaudhan — Full-Stack Software Engineer &amp; Generative AI</title>
+    <meta
+      name="description"
+      content="Portfolio of Brijesh Kasaudhan — Full-Stack Software Engineer, Generative AI &amp; RAG developer, SQL &amp; PL/SQL specialist, and B.Tech (Hons.) CSE (Cyber Security) graduate. Winner, AI Odyssey — IIT Kharagpur (2025)."
+    />
+    <meta name="author" content="Brijesh Kasaudhan" />
+    <meta
+      name="keywords"
+      content="Brijesh Kasaudhan, Full-Stack Software Engineer, Generative AI, RAG Chatbot, Next.js, React.js, Python, SQL, PL/SQL, Neon PostgreSQL, Cyber Security, IIT Kharagpur AI Odyssey"
+    />
+    <meta name="theme-color" content="#0f1115" />
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Brijesh Kasaudhan — Full-Stack Software Engineer &amp; Generative AI" />
+    <meta
+      property="og:description"
+      content="Winner, AI Odyssey — IIT Kharagpur (2025). Building RAG chatbots, scalable MERN/Next.js applications, secure REST APIs, and SQL/PL/SQL systems."
+    />
+    <meta property="og:image" content="./og-card.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Brijesh Kasaudhan — Full-Stack Software Engineer, Generative AI &amp; RAG, Winner AI Odyssey IIT Kharagpur 2025"
+    />
+    <meta property="og:locale" content="en_IN" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Brijesh Kasaudhan — Full-Stack &amp; AI Engineer" />
+    <meta
+      name="twitter:description"
+      content="CSE (Cyber Security, CGPA 8.28/10) · IIT Kharagpur AI Odyssey Winner · RAG, Next.js, Python, SQL &amp; PL/SQL."
+    />
+    <meta name="twitter:image" content="./og-card.png" />
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "Brijesh Kasaudhan",
+        "jobTitle": "Full-Stack Software Engineer",
+        "description": "Computer Science Engineering graduate (Honours in Cyber Security, CGPA 8.28/10) specializing in Generative AI, RAG systems, SQL/PL/SQL, and full-stack web engineering.",
+        "email": "mailto:brijeshkasaudhan8715@gmail.com",
+        "telephone": "+91-7518295593",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "New Delhi",
+          "addressCountry": "IN"
+        },
+        "alumniOf": {
+          "@type": "CollegeOrUniversity",
+          "name": "IMS Engineering College, Ghaziabad"
+        },
+        "award": "Winner, AI Odyssey — IIT Kharagpur (2025)",
+        "sameAs": [
+          "https://github.com/Brijeshkasaudhan",
+          "https://www.linkedin.com/in/brijesh-kasaudhan-4b2668257/"
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
