@@ -628,7 +628,7 @@ export const TIMELINE: ExperienceItem[] = [
     role: 'Class X (CBSE)',
     organization: 'Sacred Heart School',
     location: 'Nichlaul',
-    period: 'CBSE Board',
+    period: '2019',
     type: 'education',
     badge: '90.67%',
     bullets: ['Completed secondary education under the CBSE board with distinction (90.67%).'],
