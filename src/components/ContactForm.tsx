@@ -70,6 +70,7 @@ interface SentReceipt {
   subject: string
   needsActivation: boolean
   message: string
+  submittedAtIst?: string
 }
 
 const ALLOWED_SINGLE_KEYS = new Set([
@@ -489,6 +490,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
       subject: values.subject.trim(),
       needsActivation: Boolean(result.needsActivation),
       message: result.message,
+      submittedAtIst: result.meta?.submittedAtIst,
     })
     onShowToast('Message dispatched to Brijesh')
   }
@@ -614,6 +616,12 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                 <dt className="uppercase tracking-[0.1em] text-subtle">Subject</dt>
                 <dd className="mt-1 text-ink">{receipt.subject}</dd>
               </div>
+              {receipt.submittedAtIst ? (
+                <div className="sm:col-span-2 border-t border-line pt-3">
+                  <dt className="uppercase tracking-[0.1em] text-subtle">Dispatched</dt>
+                  <dd className="mt-1 text-muted">{receipt.submittedAtIst}</dd>
+                </div>
+              ) : null}
             </dl>
 
             <button
@@ -1049,53 +1057,58 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
             </AnimatePresence>
 
             {/* Footer submit bar with live readiness summary */}
-            <div className="flex flex-col-reverse items-start justify-between gap-4 border-t border-line pt-5 sm:flex-row sm:items-center">
-              <p
-                id={readinessId}
-                className="font-mono text-[10.5px] leading-relaxed text-subtle"
-              >
-                {isFormValid ? (
-                  <span className="inline-flex items-center gap-1.5 text-valid">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>All 5 fields valid — ready to send to {PROFILE.email}</span>
-                  </span>
-                ) : (
-                  <span>
-                    Complete to send:{' '}
-                    <span className="text-muted">
-                      {missingFields.map((f) => FIELD_LABELS[f]).join(', ')}
+            <div className="space-y-2 border-t border-line pt-5">
+              <div className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-center">
+                <p
+                  id={readinessId}
+                  className="font-mono text-[10.5px] leading-relaxed text-subtle"
+                >
+                  {isFormValid ? (
+                    <span className="inline-flex items-center gap-1.5 text-valid">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>All 5 fields valid — ready to send to {PROFILE.email}</span>
                     </span>
-                  </span>
-                )}
-              </p>
+                  ) : (
+                    <span>
+                      Complete to send:{' '}
+                      <span className="text-muted">
+                        {missingFields.map((f) => FIELD_LABELS[f]).join(', ')}
+                      </span>
+                    </span>
+                  )}
+                </p>
 
-              <button
-                type="submit"
-                disabled={!isFormValid || isSubmitting}
-                aria-describedby={readinessId}
-                className={`ink-sweep-btn inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 border px-6 font-mono text-[11px] uppercase tracking-[0.12em] sm:w-auto ${
-                  !isFormValid || isSubmitting
-                    ? 'cursor-not-allowed border-line-strong bg-surface-elevated text-subtle opacity-75'
-                    : 'cursor-pointer border-ink bg-ink text-canvas hover:border-accent hover:text-canvas'
-                }`}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    <span>Sending…</span>
-                  </>
-                ) : !isFormValid ? (
-                  <>
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Send Message</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Send Message</span>
-                  </>
-                )}
-              </button>
+                <button
+                  type="submit"
+                  disabled={!isFormValid || isSubmitting}
+                  aria-describedby={readinessId}
+                  className={`ink-sweep-btn inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 border px-6 font-mono text-[11px] uppercase tracking-[0.12em] sm:w-auto ${
+                    !isFormValid || isSubmitting
+                      ? 'cursor-not-allowed border-line-strong bg-surface-elevated text-subtle opacity-75'
+                      : 'cursor-pointer border-ink bg-ink text-canvas hover:border-accent hover:text-canvas'
+                  }`}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <span>Sending…</span>
+                    </>
+                  ) : !isFormValid ? (
+                    <>
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Send Message</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Send Message</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="font-mono text-[10px] leading-relaxed text-subtle/80">
+                Includes submission timestamp, device info &amp; approximate IP location for security verification.
+              </p>
             </div>
           </motion.form>
         )}

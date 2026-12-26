@@ -331,10 +331,187 @@ export function buildGmailComposeHref(values: ContactValues): string {
   return `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${su}&body=${body}`
 }
 
+export interface SubmissionMeta {
+  submittedAtIst: string
+  submittedAtUtc: string
+  senderLocalTime: string
+  senderTimezone: string
+  ipAddress: string
+  location: string
+  isp: string
+  coordinates: string
+  device: string
+}
+
+function describeDevice(): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  const isMobile = /Mobi|Android|iPhone|iPod/i.test(ua)
+  const isTablet = /iPad|Tablet/i.test(ua)
+  const formFactor = isTablet ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop'
+
+  const os = /Windows NT/i.test(ua)
+    ? 'Windows'
+    : /Mac OS X|Macintosh/i.test(ua)
+      ? 'macOS'
+      : /Android/i.test(ua)
+        ? 'Android'
+        : /iPhone|iPad|iPod/i.test(ua)
+          ? 'iOS'
+          : /Linux/i.test(ua)
+            ? 'Linux'
+            : 'Unknown OS'
+
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+      ? 'Chrome'
+      : /Firefox\//i.test(ua)
+        ? 'Firefox'
+        : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+          ? 'Safari'
+          : 'Browser'
+
+  const viewport =
+    typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : 'unknown'
+
+  return `${formFactor} · ${os} · ${browser} (${viewport})`
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T | null> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    // Plain simple GET (no custom headers) avoids unnecessary CORS preflights
+    const res = await fetch(url, { signal: controller.signal })
+    if (!res.ok) return null
+    return (await res.json()) as T
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+export async function collectSubmissionMeta(): Promise<SubmissionMeta> {
+  const now = new Date()
+  const submittedAtUtc = now.toISOString()
+
+  let submittedAtIst: string
+  try {
+    submittedAtIst = `${new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      hour12: true,
+    }).format(now)} IST`
+  } catch {
+    submittedAtIst = submittedAtUtc
+  }
+
+  let senderTimezone = 'Unknown'
+  let senderLocalTime = submittedAtUtc
+  try {
+    senderTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown'
+    senderLocalTime = `${new Intl.DateTimeFormat('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      hour12: true,
+    }).format(now)} (${senderTimezone})`
+  } catch {
+    // Keep UTC fallback
+  }
+
+  const device = describeDevice()
+
+  // Primary: GeoJS (fast, free, CORS *, generous limits, returns IP + city/region/country/ISP/coords)
+  const geoJs = await fetchJsonWithTimeout<{
+    ip?: string
+    city?: string
+    region?: string
+    country?: string
+    latitude?: string | number
+    longitude?: string | number
+    organization_name?: string
+    organization?: string
+  }>('https://get.geojs.io/v1/ip/geo.json', 2600)
+
+  if (geoJs?.ip) {
+    const parts = [geoJs.city, geoJs.region, geoJs.country].filter(Boolean)
+    const lat = geoJs.latitude !== undefined ? Number(geoJs.latitude) : NaN
+    const lng = geoJs.longitude !== undefined ? Number(geoJs.longitude) : NaN
+    const coordinates =
+      Number.isFinite(lat) && Number.isFinite(lng)
+        ? `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+        : 'Unavailable'
+    return {
+      submittedAtIst,
+      submittedAtUtc,
+      senderLocalTime,
+      senderTimezone,
+      ipAddress: geoJs.ip,
+      location: parts.length ? `${parts.join(', ')} (approx. via IP)` : 'Unavailable',
+      isp: geoJs.organization_name || geoJs.organization || 'Unavailable',
+      coordinates,
+      device,
+    }
+  }
+
+  // Fallback 1: ipwho.is (CORS *, IP + city/region/country/postal/ISP/coords)
+  const geo = await fetchJsonWithTimeout<{
+    success?: boolean
+    ip?: string
+    city?: string
+    region?: string
+    country?: string
+    postal?: string
+    latitude?: number
+    longitude?: number
+    connection?: { isp?: string; org?: string }
+  }>('https://ipwho.is/', 2500)
+
+  if (geo?.success && geo.ip) {
+    const parts = [geo.city, geo.region, geo.country, geo.postal].filter(Boolean)
+    const coordinates =
+      typeof geo.latitude === 'number' && typeof geo.longitude === 'number'
+        ? `${geo.latitude.toFixed(4)}, ${geo.longitude.toFixed(4)}`
+        : 'Unavailable'
+    return {
+      submittedAtIst,
+      submittedAtUtc,
+      senderLocalTime,
+      senderTimezone,
+      ipAddress: geo.ip,
+      location: parts.length ? `${parts.join(', ')} (approx. via IP)` : 'Unavailable',
+      isp: geo.connection?.isp || geo.connection?.org || 'Unavailable',
+      coordinates,
+      device,
+    }
+  }
+
+  // Fallback 2: ipify.org (CORS *, IP-only)
+  const ipOnly = await fetchJsonWithTimeout<{ ip?: string }>(
+    'https://api.ipify.org?format=json',
+    1800,
+  )
+
+  return {
+    submittedAtIst,
+    submittedAtUtc,
+    senderLocalTime,
+    senderTimezone,
+    ipAddress: ipOnly?.ip || 'Unavailable (blocked by browser/network)',
+    location: 'Unavailable (blocked by browser/network)',
+    isp: 'Unavailable',
+    coordinates: 'Unavailable',
+    device,
+  }
+}
+
 export interface SubmitResult {
   ok: boolean
   needsActivation?: boolean
   message: string
+  meta?: SubmissionMeta
 }
 
 export async function submitContactMessage(
@@ -345,6 +522,8 @@ export async function submitContactMessage(
   if (honeypot.trim().length > 0) {
     return { ok: true, message: 'Message received.' }
   }
+
+  const meta = await collectSubmissionMeta()
 
   const provider = getActiveMailProvider()
   const web3Key = import.meta.env.VITE_WEB3FORMS_KEY?.trim()
@@ -361,6 +540,17 @@ export async function submitContactMessage(
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
 
+  const metadataFields = {
+    submitted_at_ist: meta.submittedAtIst,
+    submitted_at_utc: meta.submittedAtUtc,
+    sender_local_time: meta.senderLocalTime,
+    sender_ip_address: meta.ipAddress,
+    sender_location: meta.location,
+    sender_isp: meta.isp,
+    sender_coordinates: meta.coordinates,
+    sender_device: meta.device,
+  }
+
   const payload =
     provider === 'web3forms'
       ? {
@@ -371,6 +561,7 @@ export async function submitContactMessage(
           subject: `[Portfolio · ${values.purpose}] ${values.subject.trim()}`,
           purpose: values.purpose,
           message: values.message.trim(),
+          ...metadataFields,
           botcheck: '',
         }
       : {
@@ -379,6 +570,7 @@ export async function submitContactMessage(
           purpose: values.purpose,
           subject: values.subject.trim(),
           message: values.message.trim(),
+          ...metadataFields,
           _subject: `[Portfolio · ${values.purpose}] ${values.subject.trim()}`,
           _template: 'table',
           _captcha: 'false',
@@ -427,6 +619,7 @@ export async function submitContactMessage(
       message: needsActivation
         ? rawMsg
         : `Your message has been sent to ${PROFILE.email}.`,
+      meta,
     }
   } catch (err) {
     const aborted = err instanceof DOMException && err.name === 'AbortError'
@@ -437,6 +630,7 @@ export async function submitContactMessage(
           ? 'The free mail relay (formsubmit.co) timed out. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.'
           : 'Request timed out. Please try again or send via Gmail / your email app below.'
         : 'Unable to reach the mail relay right now. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.',
+      meta,
     }
   } finally {
     window.clearTimeout(timer)

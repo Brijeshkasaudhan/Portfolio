@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, Copy, Eye } from 'lucide-react'
 import { PROFILE } from '../data/portfolio'
 import type { VisitorStatus } from '../hooks/useVisitorCount'
 import { VisitorBadge } from './VisitorBadge'
+import { BrandLogo } from './BrandLogo'
 import { ContactForm } from './ContactForm'
 import { HairlineRule, Magnetic } from './MotionPrimitives'
 import { EDITORIAL_EASE } from './motion'
@@ -157,14 +158,17 @@ export function ContactFooter({
 
       <footer className="border-t border-line py-9">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-5 sm:flex-row sm:items-center sm:px-8">
-          <div>
-            <p className="font-serif text-lg text-ink">
-              Brijesh <em className="italic">Kasaudhan</em>
-              <span className="text-accent">.</span>
-            </p>
-            <p className="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-subtle">
-              © {new Date().getFullYear()} · New Delhi, India · Hand-typeset for GitHub Pages
-            </p>
+          <div className="flex items-center gap-3.5">
+            <BrandLogo size={38} />
+            <div>
+              <p className="font-serif text-lg leading-tight text-ink">
+                Brijesh <em className="italic">Kasaudhan</em>
+                <span className="text-accent">.</span>
+              </p>
+              <p className="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-subtle">
+                © {new Date().getFullYear()} · New Delhi, India · Hand-typeset for GitHub Pages
+              </p>
+            </div>
           </div>
 
           <VisitorBadge count={visitorCount} status={visitorStatus} variant="footer" />

@@ -1,6 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" fill="#0F1115"/>
-  <rect x="4" y="4" width="56" height="56" stroke="#F2F1EC" stroke-opacity="0.22" stroke-width="1.5"/>
-  <text x="15" y="43" font-family="Georgia, serif" font-style="italic" font-size="31" fill="#F2F1EC">B</text>
-  <circle cx="46" cy="40" r="4.5" fill="#7AA2FF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <style>
+    .bg { fill: #0F1115; }
+    .frame { stroke: #F2F1EC; stroke-opacity: 0.28; }
+    .ink { stroke: #F2F1EC; }
+    .accent-stroke { stroke: #7AA2FF; }
+    .accent-fill { fill: #7AA2FF; }
+    @media (prefers-color-scheme: light) {
+      .bg { fill: #FBF9F5; }
+      .frame { stroke: #14161A; stroke-opacity: 0.3; }
+      .ink { stroke: #14161A; }
+      .accent-stroke { stroke: #1E46A8; }
+      .accent-fill { fill: #1E46A8; }
+    }
+  </style>
+  <path class="bg frame" d="M8 2H38V32L32 38H2V8L8 2Z" stroke-width="1.5"/>
+  <g transform="translate(0, 1)">
+    <path class="ink" d="M10 11.5H15.2C17.4 11.5 18.8 12.9 18.8 15C18.8 17 17.4 18.4 15.2 18.4H10V11.5Z" stroke-width="2.2"/>
+    <path class="ink" d="M10 18.4H15.8C18.2 18.4 19.6 20 19.6 22.3C19.6 24.7 18.2 26.5 15.8 26.5H10V18.4Z" stroke-width="2.2"/>
+    <path class="ink" d="M10 10.5V27.6" stroke-width="2.2" stroke-linecap="square"/>
+    <path class="ink" d="M23.5 10.5V27.6" stroke-width="2.2" stroke-linecap="square"/>
+    <path class="ink" d="M31.2 11.2L23.7 19.4" stroke-width="2.2" stroke-linecap="square"/>
+    <path class="accent-stroke" d="M26.2 16.9L31.4 26.8" stroke-width="2.3" stroke-linecap="square"/>
+  </g>
+  <circle class="accent-fill" cx="33.5" cy="6.5" r="2.4"/>
 </svg>

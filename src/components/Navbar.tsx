@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion'
-import { Menu, Moon, Search, Sun, X } from 'lucide-react'
+import { ArrowUpRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import type { ResolvedTheme } from '../hooks/useTheme'
 import type { VisitorStatus } from '../hooks/useVisitorCount'
+import { BrandLogo } from './BrandLogo'
 import { VisitorBadge } from './VisitorBadge'
 import { Magnetic } from './MotionPrimitives'
+import { EDITORIAL_EASE } from './motion'
 
 interface NavbarProps {
   resolvedTheme: ResolvedTheme
@@ -15,11 +17,11 @@ interface NavbarProps {
 }
 
 const NAV_LINKS = [
-  { href: '#work', label: 'Work' },
-  { href: '#experience', label: 'About' },
-  { href: '#stack', label: 'Stack' },
-  { href: '#contact', label: 'Contact' },
-]
+  { href: '#work', id: 'work', num: '01', label: 'Work' },
+  { href: '#experience', id: 'experience', num: '02', label: 'About' },
+  { href: '#stack', id: 'stack', num: '03', label: 'Stack' },
+  { href: '#contact', id: 'contact', num: '04', label: 'Contact' },
+] as const
 
 export function Navbar({
   resolvedTheme,
@@ -29,55 +31,143 @@ export function Navbar({
   visitorStatus,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [activeSection, setActiveSection] = useState<string>('work')
+
   const { scrollYProgress } = useScroll()
   const scaleX = useSpring(scrollYProgress, {
-    stiffness: 210,
-    damping: 30,
+    stiffness: 220,
+    damping: 32,
     restDelta: 0.001,
   })
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Deterministic scroll-spy for gliding layoutId pill across sections of any height
+  useEffect(() => {
+    const sections = NAV_LINKS.map((l) => ({
+      id: l.id,
+      el: document.getElementById(l.id),
+    })).filter((s): s is { id: (typeof NAV_LINKS)[number]['id']; el: HTMLElement } => Boolean(s.el))
+    if (sections.length === 0) return
+
+    const updateActive = () => {
+      // Near bottom of page always highlight final section (Contact)
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48) {
+        setActiveSection(sections[sections.length - 1].id)
+        return
+      }
+      const marker = window.innerHeight * 0.35
+      let current: string = sections[0].id
+      for (const sec of sections) {
+        if (sec.el.getBoundingClientRect().top <= marker) {
+          current = sec.id
+        }
+      }
+      setActiveSection(current)
+    }
+
+    updateActive()
+    window.addEventListener('scroll', updateActive, { passive: true })
+    window.addEventListener('resize', updateActive, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', updateActive)
+      window.removeEventListener('resize', updateActive)
+    }
+  }, [])
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-        {/* Left Wordmark */}
+    <header
+      className={`sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+        scrolled
+          ? 'border-line-strong bg-canvas/95 shadow-[0_10px_36px_-26px_rgba(0,0,0,0.65)] backdrop-blur-xl'
+          : 'border-line bg-canvas'
+      }`}
+    >
+      {/* Ultra-thin top sapphire editorial edge */}
+      <div
+        className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-accent/65 to-transparent"
+        aria-hidden="true"
+      />
+
+      <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
+        {/* Left: Bespoke BK Monogram + Editorial Wordmark Lockup */}
         <div className="flex shrink-0 items-center">
-          <Magnetic strength={0.18}>
+          <Magnetic strength={0.14}>
             <a
               href="#top"
-              className="inline-flex items-baseline gap-0.5 font-serif text-[1.5rem] leading-none tracking-[-0.02em] text-ink transition-colors hover:text-accent"
+              className="group/brand inline-flex items-center gap-3 text-ink focus-visible:outline-offset-4"
               aria-label="Brijesh Kasaudhan — Back to top"
             >
-              <span>Brijesh</span>
-              <span className="ml-1 italic">K</span>
-              <span className="text-accent">.</span>
+              <BrandLogo size={36} showVertexPulse />
+              <div className="flex flex-col leading-none">
+                <span className="font-serif text-[1.28rem] tracking-[-0.025em] text-ink transition-colors duration-200 group-hover/brand:text-accent sm:text-[1.38rem]">
+                  Brijesh <em className="italic">K</em>
+                  <span className="text-accent">.</span>
+                </span>
+                <span className="mt-1 hidden font-mono text-[9px] uppercase tracking-[0.18em] text-subtle xl:block">
+                  Full-Stack · AI · New Delhi
+                </span>
+              </div>
             </a>
           </Magnetic>
         </div>
 
-        {/* Center Navigation */}
-        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="roll-link text-[13.5px] font-medium tracking-[0.005em] text-muted"
-            >
-              <span>{link.label}</span>
-              <span aria-hidden="true">{link.label}</span>
-            </a>
-          ))}
+        {/* Center: Architectural Segmented Pill Nav with Gliding Scroll-Spy Indicator */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden items-center gap-0.5 border border-line bg-surface/90 p-1 md:flex"
+        >
+          {NAV_LINKS.map((link) => {
+            const isActive = activeSection === link.id
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setActiveSection(link.id)}
+                aria-current={isActive ? 'location' : undefined}
+                className={`relative inline-flex h-8 items-center gap-1.5 px-3.5 text-[13px] font-medium transition-colors duration-200 lg:px-4 ${
+                  isActive ? 'text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {isActive ? (
+                  <motion.span
+                    layoutId="nav-active-surface"
+                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    className="absolute inset-0 -z-0 border border-line-strong bg-canvas"
+                    aria-hidden="true"
+                  >
+                    <span className="absolute inset-x-2.5 bottom-0 h-[1.5px] bg-accent" />
+                  </motion.span>
+                ) : null}
+                <span
+                  className={`relative z-10 font-mono text-[9.5px] tabular-nums transition-colors ${
+                    isActive ? 'text-accent' : 'text-subtle/70'
+                  }`}
+                >
+                  {link.num}
+                </span>
+                <span className="relative z-10">{link.label}</span>
+              </a>
+            )
+          })}
         </nav>
 
-        {/* Right Controls — unified h-9 baseline & clear hierarchy */}
-        <div className="flex shrink-0 items-center gap-2.5">
-          <div className="hidden sm:flex items-center">
+        {/* Right: Precision Command Cluster (unified h-9 controls) */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="hidden items-center sm:flex">
             <VisitorBadge count={visitorCount} status={visitorStatus} variant="pill" />
           </div>
 
           <button
             type="button"
             onClick={onOpenPalette}
-            className="inline-flex h-9 items-center gap-2 border border-line-strong bg-surface px-3 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-ink cursor-pointer"
+            className="inline-flex h-9 items-center gap-2 border border-line-strong bg-surface px-2.5 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-ink sm:px-3 cursor-pointer"
             aria-label="Search and command palette"
             title="Search & commands (⌘K)"
           >
@@ -103,10 +193,10 @@ export function Navbar({
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={resolvedTheme}
-                initial={{ rotate: -60, opacity: 0, scale: 0.6 }}
+                initial={{ rotate: -65, opacity: 0, scale: 0.6 }}
                 animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ rotate: 60, opacity: 0, scale: 0.6 }}
-                transition={{ duration: 0.22 }}
+                exit={{ rotate: 65, opacity: 0, scale: 0.6 }}
+                transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
                 className="flex items-center justify-center"
               >
                 {resolvedTheme === 'dark' ? (
@@ -117,6 +207,14 @@ export function Navbar({
               </motion.span>
             </AnimatePresence>
           </button>
+
+          <a
+            href="#contact"
+            className="ink-sweep-btn hidden h-9 items-center gap-1.5 border border-ink bg-ink px-3.5 font-mono text-[10.5px] uppercase tracking-[0.1em] text-canvas hover:border-accent hover:text-canvas xl:inline-flex"
+          >
+            <span>Hire me</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
 
           <button
             type="button"
@@ -135,10 +233,10 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Sapphire ink reading progress hairline */}
+      {/* Scroll-linked sapphire reading progress hairline */}
       <motion.div
         style={{ scaleX, transformOrigin: '0% 50%' }}
-        className="pointer-events-none h-[1.5px] w-full bg-accent"
+        className="pointer-events-none h-[2px] w-full bg-accent shadow-[0_0_8px_var(--accent-primary)]"
         aria-hidden="true"
       />
 
@@ -150,23 +248,36 @@ export function Navbar({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.24 }}
+            transition={{ duration: 0.26, ease: EDITORIAL_EASE }}
             className="overflow-hidden border-t border-line bg-canvas md:hidden"
           >
             <div className="divide-y divide-line px-5">
-              {NAV_LINKS.map((link, i) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-baseline justify-between py-4 font-serif text-2xl text-ink transition-colors hover:text-accent"
-                >
-                  <span>{link.label}</span>
-                  <span className="font-mono text-[11px] text-subtle">0{i + 1}</span>
-                </a>
-              ))}
+              {NAV_LINKS.map((link) => {
+                const isActive = activeSection === link.id
+                return (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => {
+                      setActiveSection(link.id)
+                      setMobileOpen(false)
+                    }}
+                    className={`flex items-baseline justify-between py-4 font-serif text-2xl transition-colors ${
+                      isActive ? 'text-accent' : 'text-ink hover:text-accent'
+                    }`}
+                  >
+                    <span className="inline-flex items-baseline gap-2.5">
+                      <span>{link.label}</span>
+                      {isActive ? (
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                      ) : null}
+                    </span>
+                    <span className="font-mono text-[11px] text-subtle">{link.num}</span>
+                  </a>
+                )
+              })}
             </div>
-            <div className="flex items-center justify-between border-t border-line px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-4">
               <VisitorBadge count={visitorCount} status={visitorStatus} variant="inline" />
               <a
                 href={`${import.meta.env.BASE_URL}resume.pdf`}
