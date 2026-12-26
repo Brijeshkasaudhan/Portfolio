@@ -135,6 +135,7 @@ export function App() {
             visitorStatus={visitorStatus}
             onCopyEmail={handleCopyEmail}
             onPreviewResume={() => setResumeOpen(true)}
+            onShowToast={showToast}
             copiedEmail={copiedEmail}
           />
         </main>

@@ -426,6 +426,127 @@ dialog.portfolio-dialog[open] {
   .roll-link:hover > span { transform: none; }
 }
 
+/* Canonical screen-reader-only helper (keeps honeypot & live region accessible) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Editorial form controls (min 16px to prevent iOS focus zoom, min 48px touch target) */
+.editorial-field {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: max(1rem, 1em);
+  line-height: 1.5;
+  padding: 0.68rem 0.875rem;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.editorial-field::placeholder {
+  color: var(--text-tertiary);
+  opacity: 0.85;
+}
+
+.editorial-field:hover {
+  border-color: var(--text-secondary);
+}
+
+.editorial-field:focus-visible {
+  border-color: var(--accent-primary);
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.editorial-field.is-invalid {
+  border-color: var(--gold-primary);
+  background-color: var(--gold-soft);
+}
+
+.editorial-field.is-invalid:focus-visible {
+  outline-color: var(--gold-primary);
+}
+
+.editorial-select {
+  appearance: none;
+  cursor: pointer;
+}
+
+.editorial-select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+/* Progressive enhancement: branded top-layer select picker where supported */
+@supports (appearance: base-select) {
+  .editorial-select,
+  .editorial-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .editorial-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 0.875rem;
+  }
+
+  .editorial-select::picker-icon {
+    color: var(--text-tertiary);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+  }
+
+  .editorial-select:open::picker-icon {
+    transform: rotate(180deg);
+    color: var(--accent-primary);
+  }
+
+  .editorial-select::picker(select) {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 0;
+    margin-top: 4px;
+    padding: 0.25rem;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .editorial-select option {
+    padding: 0.6rem 0.75rem;
+    font-size: 0.9375rem;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .editorial-select option:hover,
+  .editorial-select option:focus-visible {
+    background-color: var(--accent-soft);
+    color: var(--accent-primary);
+    outline: none;
+  }
+
+  .editorial-select option::checkmark {
+    color: var(--accent-primary);
+  }
+
+  .select-fallback-chevron {
+    display: none;
+  }
+}
+
 @supports not (scrollbar-color: auto) {
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: #848c9e; }
