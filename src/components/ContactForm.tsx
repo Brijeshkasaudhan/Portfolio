@@ -637,7 +637,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
           <motion.form
             key="form"
             method="POST"
-            action={`https://formsubmit.co/${PROFILE.email}`}
+            action="https://api.web3forms.com/submit"
             aria-labelledby={formHeadingId}
             noValidate
             onSubmit={handleSubmit}

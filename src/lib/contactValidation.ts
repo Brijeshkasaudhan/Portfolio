@@ -279,9 +279,16 @@ export function validateAllFields(values: ContactValues): ContactErrors {
   return errors
 }
 
+// Public client-side Web3Forms access key (override via VITE_WEB3FORMS_KEY env var)
+const DEFAULT_WEB3FORMS_KEY = '5cc9a78b-5237-4b24-b2d6-f8d1d6e5bcfe'
+
+export function getWeb3FormsKey(): string {
+  return import.meta.env.VITE_WEB3FORMS_KEY?.trim() || DEFAULT_WEB3FORMS_KEY
+}
+
 export function getActiveMailProvider(): 'web3forms' | 'custom' | 'formsubmit' {
-  if (import.meta.env.VITE_WEB3FORMS_KEY?.trim()) return 'web3forms'
   if (import.meta.env.VITE_CONTACT_ENDPOINT?.trim()) return 'custom'
+  if (getWeb3FormsKey()) return 'web3forms'
   return 'formsubmit'
 }
 
@@ -526,7 +533,7 @@ export async function submitContactMessage(
   const meta = await collectSubmissionMeta()
 
   const provider = getActiveMailProvider()
-  const web3Key = import.meta.env.VITE_WEB3FORMS_KEY?.trim()
+  const web3Key = getWeb3FormsKey()
   const customEndpoint = import.meta.env.VITE_CONTACT_ENDPOINT?.trim()
 
   const endpoint =
