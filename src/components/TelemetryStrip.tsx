@@ -56,7 +56,7 @@ export function TelemetryStrip({
     },
     {
       index: 'IV',
-      label: 'B.Tech (Hons.) CGPA',
+      label: 'B.Tech CSE CGPA',
       value: '8.28',
       note: 'CSE · Cyber Security',
       highlight: false,

@@ -7,7 +7,7 @@ const ITEMS = [
   'Neon PostgreSQL Vectors',
   'SQL & PL/SQL',
   'MERN & Next.js',
-  'Cyber Security Honours',
+  'Cyber Security Specialisation',
   'RBAC & JWT APIs',
   'Postman QA Suites',
   'Winner · AI Odyssey, IIT Kharagpur ’25',

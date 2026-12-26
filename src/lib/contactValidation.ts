@@ -626,10 +626,8 @@ export async function submitContactMessage(
     return {
       ok: false,
       message: aborted
-        ? provider === 'formsubmit'
-          ? 'The free mail relay (formsubmit.co) timed out. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.'
-          : 'Request timed out. Please try again or send via Gmail / your email app below.'
-        : 'Unable to reach the mail relay right now. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.',
+        ? 'Automatic delivery is temporarily unavailable right now. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.'
+        : 'Unable to reach the mail service right now. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.',
       meta,
     }
   } finally {

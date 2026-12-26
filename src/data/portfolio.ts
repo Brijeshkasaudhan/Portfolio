@@ -86,11 +86,11 @@ export const PROFILE = {
   avatarUrl: 'https://avatars.githubusercontent.com/u/152685900?v=4',
   availability: 'Open to Software & AI Engineering Roles',
   heroHonor: 'Winner · AI Odyssey, IIT Kharagpur (2025)',
-  degreeShort: 'B.Tech (Hons.) CSE — Cyber Security',
+  degreeShort: 'B.Tech CSE — Cyber Security',
   college: 'IMS Engineering College, Ghaziabad',
   cgpa: '8.28 / 10',
   summary:
-    'Computer Science Engineering graduate (Honours in Cyber Security, CGPA 8.28/10) with full-time and internship experience across full-stack web development, QA testing (manual & automation), and technical SEO/analytics (GTM, GA4, GSC, Bing Webmaster Tools). Experienced in building RAG chatbots with Python, Gemini, OpenAI, and Neon PostgreSQL alongside SQL/PL/SQL backends and MERN/Next.js applications.',
+    'B.Tech graduate in Computer Science & Engineering (Specialisation: Cyber Security, CGPA 8.28/10) with full-time and internship experience across full-stack web development, QA testing (manual & automation), and technical SEO/analytics (GTM, GA4, GSC, Bing Webmaster Tools). Experienced in building RAG chatbots with Python, Gemini, OpenAI, and Neon PostgreSQL alongside SQL/PL/SQL backends and MERN/Next.js applications.',
   githubSnapshot: {
     publicRepos: 23,
     totalStars: 48,
@@ -603,7 +603,7 @@ export const TIMELINE: ExperienceItem[] = [
   },
   {
     id: 'btech',
-    role: 'B.Tech (Honours), Computer Science & Engineering',
+    role: 'B.Tech, Computer Science (Specialisation: Cyber Security)',
     organization: 'IMS Engineering College',
     location: 'Ghaziabad',
     period: '2022 – 2026',

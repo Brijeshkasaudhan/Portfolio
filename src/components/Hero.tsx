@@ -113,7 +113,7 @@ export function Hero({ onCopyEmail, onPreviewResume, copiedEmail }: HeroProps) {
             className="lg:col-span-7"
           >
             <p className="max-w-xl text-[15.5px] leading-[1.75] text-muted sm:text-[17px]">
-              I&apos;m a Computer Science (Honours in Cyber Security) graduate from{' '}
+              I&apos;m a B.Tech graduate in Computer Science (Specialisation: Cyber Security) from{' '}
               <span className="text-ink">IMS Engineering College, Ghaziabad</span> — CGPA{' '}
               <span className="font-mono text-[0.92em] text-ink">{PROFILE.cgpa}</span>. Most
               recently at <span className="text-ink">Mobiloitte Technology</span> (intern converted
@@ -232,8 +232,8 @@ export function Hero({ onCopyEmail, onPreviewResume, copiedEmail }: HeroProps) {
               />
             </motion.div>
             <figcaption className="mt-4 flex items-center justify-between gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-subtle">
-              <span>Fig. 01 — @{PROFILE.githubUsername}</span>
-              <span>’22–’26</span>
+              <span>{PROFILE.name}</span>
+              <span>New Delhi, IN</span>
             </figcaption>
           </motion.figure>
         </div>
