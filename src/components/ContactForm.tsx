@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -11,23 +12,31 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
   ArrowUpRight,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Loader2,
+  Lock,
   Mail,
   RotateCcw,
   Send,
+  Trash2,
 } from 'lucide-react'
 import { PROFILE } from '../data/portfolio'
 import {
   CONTACT_LIMITS,
+  FIELD_LABELS,
   PURPOSE_OPTIONS,
+  buildGmailComposeHref,
   buildMailtoHref,
   countWords,
   enforceEmailLimit,
   enforceWordAndCharLimit,
+  formatPlainTextMessage,
   shouldBlockKeyInsertion,
   submitContactMessage,
+  suggestEmailCorrection,
   validateAllFields,
   validateField,
   type ContactErrors,
@@ -39,6 +48,8 @@ import { EDITORIAL_EASE } from './motion'
 interface ContactFormProps {
   onShowToast: (message: string) => void
 }
+
+const DRAFT_STORAGE_KEY = 'bk_contact_draft_v1'
 
 const INITIAL_VALUES: ContactValues = {
   name: '',
@@ -76,11 +87,37 @@ const ALLOWED_SINGLE_KEYS = new Set([
   'PageDown',
 ])
 
+function readSavedDraft(): ContactValues {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY)
+    if (!raw) return INITIAL_VALUES
+    const parsed = JSON.parse(raw) as Partial<ContactValues>
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      purpose: typeof parsed.purpose === 'string' ? parsed.purpose : '',
+      subject: typeof parsed.subject === 'string' ? parsed.subject : '',
+      message: typeof parsed.message === 'string' ? parsed.message : '',
+    }
+  } catch {
+    return INITIAL_VALUES
+  }
+}
+
+function clearSavedDraft() {
+  try {
+    window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
 export function ContactForm({ onShowToast }: ContactFormProps) {
   const uid = useId()
   const formHeadingId = `${uid}-heading`
+  const readinessId = `${uid}-readiness`
 
-  const [values, setValues] = useState<ContactValues>(INITIAL_VALUES)
+  const [values, setValues] = useState<ContactValues>(readSavedDraft)
   const [honeypot, setHoneypot] = useState('')
   const [touched, setTouched] = useState<TouchedMap>({})
   const [errors, setErrors] = useState<ContactErrors>({})
@@ -90,15 +127,43 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<SentReceipt | null>(null)
+  const [copiedFallback, setCopiedFallback] = useState(false)
 
   const fieldRefs = useRef<Partial<Record<ContactFieldName, HTMLElement | null>>>({})
   const announceTimerRef = useRef<number>(0)
+  const copyTimerRef = useRef<number>(0)
   const announcedErrorsRef = useRef<Partial<Record<ContactFieldName, string>>>({})
   const receiptHeadingRef = useRef<HTMLHeadingElement | null>(null)
+
+  const allErrors = useMemo(() => validateAllFields(values), [values])
+  const missingFields = useMemo(
+    () => FIELD_ORDER.filter((f) => Boolean(allErrors[f])),
+    [allErrors],
+  )
+  const completedCount = FIELD_ORDER.length - missingFields.length
+  const isFormValid = missingFields.length === 0
+  const hasAnyContent = FIELD_ORDER.some((f) => values[f].trim().length > 0)
+  const emailSuggestion = useMemo(
+    () => (allErrors.email ? null : suggestEmailCorrection(values.email)),
+    [allErrors.email, values.email],
+  )
+
+  useEffect(() => {
+    try {
+      if (hasAnyContent && !receipt) {
+        window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(values))
+      } else {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+      }
+    } catch {
+      // Ignore storage quota / privacy restrictions
+    }
+  }, [values, hasAnyContent, receipt])
 
   useEffect(() => {
     return () => {
       window.clearTimeout(announceTimerRef.current)
+      window.clearTimeout(copyTimerRef.current)
     }
   }, [])
 
@@ -112,11 +177,12 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
   const hintId = (name: ContactFieldName) => `${uid}-${name}-hint`
   const errorId = (name: ContactFieldName) => `${uid}-${name}-error`
 
+  const isFieldInvalid = (name: ContactFieldName) => Boolean(touched[name] && errors[name])
+  const isFieldValid = (name: ContactFieldName) => !allErrors[name]
+
   const describedBy = (name: ContactFieldName): string => {
     const ids = [hintId(name)]
-    if (touched[name] && errors[name]) {
-      ids.push(errorId(name))
-    }
+    if (isFieldInvalid(name)) ids.push(errorId(name))
     return ids.join(' ')
   }
 
@@ -125,7 +191,6 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
     announcedErrorsRef.current[field] = msg
     window.clearTimeout(announceTimerRef.current)
     setLiveAnnouncement('')
-    // Short delay so focus announcement on the next field isn't interrupted
     announceTimerRef.current = window.setTimeout(() => {
       setLiveAnnouncement(`${label}: ${msg}`)
     }, 450)
@@ -149,6 +214,41 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
       }
       if (prev[field] === msg) return prev
       return { ...prev, [field]: msg }
+    })
+  }
+
+  // When moving forward into a later field, validate any skipped earlier fields immediately
+  const handleFocus = (field: ContactFieldName) => {
+    const idx = FIELD_ORDER.indexOf(field)
+    if (idx <= 0) return
+
+    const priorFields = FIELD_ORDER.slice(0, idx)
+    setTouched((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const prior of priorFields) {
+        if (!next[prior]) {
+          next[prior] = true
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+
+    setErrors((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const prior of priorFields) {
+        const err = validateField(prior, values[prior])
+        if (err && next[prior] !== err) {
+          next[prior] = err
+          changed = true
+        } else if (!err && next[prior]) {
+          delete next[prior]
+          changed = true
+        }
+      }
+      return changed ? next : prev
     })
   }
 
@@ -213,28 +313,18 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
     setLimitNotice(field, notice)
     setSubmitError(null)
 
-    // While typing, only clear resolved or stale "empty" errors (never nag prematurely)
-    if (touched[field]) {
-      const err = validateField(field, nextValue)
-      if (!err) {
-        setErrors((prev) => {
-          if (!prev[field]) return prev
-          const next = { ...prev }
-          delete next[field]
-          return next
-        })
-        clearPoliteAnnouncementIfMatch(field)
-      } else if (field === 'purpose') {
-        setErrors((prev) => ({ ...prev, purpose: err }))
-      } else if (nextValue.trim().length > 0 && errors[field]?.startsWith('Please enter ')) {
-        setErrors((prev) => {
-          if (!prev[field]) return prev
-          const next = { ...prev }
-          delete next[field]
-          return next
-        })
-        clearPoliteAnnouncementIfMatch(field)
-      }
+    // Real-time auto-clear (and live message update if an error is already displayed)
+    const nextErr = validateField(field, nextValue)
+    if (!nextErr) {
+      setErrors((prev) => {
+        if (!prev[field]) return prev
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
+      clearPoliteAnnouncementIfMatch(field)
+    } else if (touched[field]) {
+      setErrors((prev) => (prev[field] === nextErr ? prev : { ...prev, [field]: nextErr }))
     }
   }
 
@@ -332,28 +422,53 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
     }
   }
 
+  const handleApplyEmailSuggestion = (suggested: string) => {
+    setTouched((prev) => ({ ...prev, email: true }))
+    applyFieldValue('email', suggested)
+    onShowToast(`Updated email to ${suggested}`)
+  }
+
+  const handleCopyFallback = async () => {
+    const text = formatPlainTextMessage(values)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    setCopiedFallback(true)
+    onShowToast('Formatted message copied')
+    window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopiedFallback(false), 2400)
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isSubmitting) return
 
     setSubmitError(null)
     const nextErrors = validateAllFields(values)
-    const allTouched: TouchedMap = {
-      name: true,
-      email: true,
-      purpose: true,
-      subject: true,
-      message: true,
-    }
-    setTouched(allTouched)
-    setErrors(nextErrors)
-
-    const firstInvalid = FIELD_ORDER.find((field) => Boolean(nextErrors[field]))
-    if (firstInvalid) {
-      // Focus routing announces the first invalid field directly
-      window.clearTimeout(announceTimerRef.current)
-      announcedErrorsRef.current = { ...nextErrors }
-      fieldRefs.current[firstInvalid]?.focus()
+    if (Object.keys(nextErrors).length > 0) {
+      setTouched({
+        name: true,
+        email: true,
+        purpose: true,
+        subject: true,
+        message: true,
+      })
+      setErrors(nextErrors)
+      const firstInvalid = FIELD_ORDER.find((field) => Boolean(nextErrors[field]))
+      if (firstInvalid) {
+        window.clearTimeout(announceTimerRef.current)
+        announcedErrorsRef.current = { ...nextErrors }
+        fieldRefs.current[firstInvalid]?.focus()
+      }
       return
     }
 
@@ -367,6 +482,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
       return
     }
 
+    clearSavedDraft()
     setReceipt({
       name: values.name.trim(),
       purpose: values.purpose,
@@ -378,6 +494,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
   }
 
   const handleReset = () => {
+    clearSavedDraft()
     setValues(INITIAL_VALUES)
     setHoneypot('')
     setTouched({})
@@ -385,6 +502,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
     setLimitNotices({})
     setSubmitError(null)
     setReceipt(null)
+    setCopiedFallback(false)
     setLiveAnnouncement('')
     announcedErrorsRef.current = {}
   }
@@ -398,8 +516,6 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
     messageWords >= CONTACT_LIMITS.message.maxWords * 0.9 ||
     messageChars >= CONTACT_LIMITS.message.maxChars * 0.95
 
-  const showError = (field: ContactFieldName) => Boolean(touched[field] && errors[field])
-
   return (
     <div className="border border-line bg-surface p-6 sm:p-8 lg:p-9">
       {/* One polite live region for delayed blur error announcements */}
@@ -407,21 +523,57 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
         {liveAnnouncement}
       </div>
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-5">
-        <div>
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-subtle">
-            Direct Dispatch
-          </p>
-          <h3
-            id={formHeadingId}
-            className="mt-1 font-serif text-2xl font-normal tracking-[-0.02em] text-ink sm:text-[1.75rem]"
-          >
-            Send a <span className="italic text-accent">note.</span>
-          </h3>
+      {/* Form Header + Live 5-Step Readiness Bar */}
+      <div className="border-b border-line pb-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-subtle">
+              Direct Dispatch
+            </p>
+            <h3
+              id={formHeadingId}
+              className="mt-1 font-serif text-2xl font-normal tracking-[-0.02em] text-ink sm:text-[1.75rem]"
+            >
+              Send a <span className="italic text-accent">note.</span>
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {hasAnyContent && !receipt ? (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-subtle transition-colors hover:text-danger cursor-pointer"
+              >
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            ) : null}
+            <p
+              className={`font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums ${
+                isFormValid ? 'text-valid' : 'text-subtle'
+              }`}
+            >
+              {completedCount}/{FIELD_ORDER.length} ready
+            </p>
+          </div>
         </div>
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-subtle">
-          <span className="text-gold" aria-hidden="true">*</span> Required fields
-        </p>
+
+        {/* 5-segment progress indicator */}
+        <div className="mt-4 grid grid-cols-5 gap-1.5" aria-hidden="true">
+          {FIELD_ORDER.map((field) => {
+            const valid = isFieldValid(field)
+            const invalid = isFieldInvalid(field)
+            return (
+              <div
+                key={field}
+                className={`h-[2.5px] transition-colors duration-300 ${
+                  valid ? 'bg-accent' : invalid ? 'bg-danger' : 'bg-surface-subtle'
+                }`}
+              />
+            )
+          })}
+        </div>
       </div>
 
       <AnimatePresence mode="wait">
@@ -449,8 +601,8 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
 
             <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
               {receipt.needsActivation
-                ? `Your inquiry reached the mail relay for ${PROFILE.email}. If this is the first submission, check the inbox to complete FormSubmit's one-time activation link so future messages deliver straight through.`
-                : `Your message regarding "${receipt.subject}" has been forwarded to ${PROFILE.email}. I typically reply within 24 hours.`}
+                ? `Your inquiry reached the mail relay for ${PROFILE.email}. Check the inbox once to complete activation so future messages deliver straight through.`
+                : `Your message regarding "${receipt.subject}" has been sent to ${PROFILE.email}. I typically reply within 24 hours.`}
             </p>
 
             <dl className="mt-6 grid gap-3 border-y border-line py-4 font-mono text-[11px] sm:grid-cols-2">
@@ -485,7 +637,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
-            className="mt-6 space-y-6"
+            className="mt-6 space-y-5"
           >
             {/* Anti-spam honeypot hidden from keyboard & assistive tech */}
             <div className="visually-hidden" aria-hidden="true">
@@ -502,14 +654,19 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
             </div>
 
             {/* Row 1: Full Name + Email */}
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <label
                     htmlFor={fieldId('name')}
-                    className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
                   >
-                    Full Name <span className="text-gold" aria-hidden="true">*</span>
+                    <span>
+                      Full Name <span className="text-danger" aria-hidden="true">*</span>
+                    </span>
+                    {isFieldValid('name') ? (
+                      <Check className="h-3.5 w-3.5 text-valid" aria-label="Valid" />
+                    ) : null}
                   </label>
                   <span
                     id={hintId('name')}
@@ -533,17 +690,24 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                   maxLength={CONTACT_LIMITS.name.maxChars}
                   placeholder="Aarav Sharma"
                   value={values.name}
-                  aria-invalid={showError('name') ? 'true' : 'false'}
+                  aria-invalid={isFieldInvalid('name') ? 'true' : 'false'}
                   aria-describedby={describedBy('name')}
+                  onFocus={() => handleFocus('name')}
                   onKeyDown={(e) => handleLimitedKeyDown('name', e)}
                   onPaste={(e) => handlePaste('name', e)}
                   onChange={(e) => applyFieldValue('name', e.target.value)}
                   onBlur={() => handleBlur('name', 'Full Name')}
-                  className={`editorial-field ${showError('name') ? 'is-invalid' : ''}`}
+                  className={`editorial-field ${
+                    isFieldInvalid('name')
+                      ? 'is-invalid'
+                      : isFieldValid('name')
+                        ? 'is-valid'
+                        : ''
+                  }`}
                 />
                 <FieldFeedback
                   id={errorId('name')}
-                  error={showError('name') ? errors.name : undefined}
+                  error={isFieldInvalid('name') ? errors.name : undefined}
                   notice={limitNotices.name}
                 />
               </div>
@@ -552,9 +716,14 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <label
                     htmlFor={fieldId('email')}
-                    className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
                   >
-                    Email Address <span className="text-gold" aria-hidden="true">*</span>
+                    <span>
+                      Email Address <span className="text-danger" aria-hidden="true">*</span>
+                    </span>
+                    {isFieldValid('email') ? (
+                      <Check className="h-3.5 w-3.5 text-valid" aria-label="Valid" />
+                    ) : null}
                   </label>
                   <span
                     id={hintId('email')}
@@ -584,31 +753,52 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                   maxLength={CONTACT_LIMITS.email.maxChars}
                   placeholder="you@company.com"
                   value={values.email}
-                  aria-invalid={showError('email') ? 'true' : 'false'}
+                  aria-invalid={isFieldInvalid('email') ? 'true' : 'false'}
                   aria-describedby={describedBy('email')}
+                  onFocus={() => handleFocus('email')}
                   onKeyDown={handleEmailKeyDown}
                   onPaste={(e) => handlePaste('email', e)}
                   onChange={(e) => applyFieldValue('email', e.target.value)}
                   onBlur={() => handleBlur('email', 'Email Address')}
-                  className={`editorial-field ${showError('email') ? 'is-invalid' : ''}`}
+                  className={`editorial-field ${
+                    isFieldInvalid('email')
+                      ? 'is-invalid'
+                      : isFieldValid('email')
+                        ? 'is-valid'
+                        : ''
+                  }`}
                 />
                 <FieldFeedback
                   id={errorId('email')}
-                  error={showError('email') ? errors.email : undefined}
+                  error={isFieldInvalid('email') ? errors.email : undefined}
                   notice={limitNotices.email}
                 />
+                {emailSuggestion && !isFieldInvalid('email') ? (
+                  <button
+                    type="button"
+                    onClick={() => handleApplyEmailSuggestion(emailSuggestion)}
+                    className="mt-2 inline-flex items-center gap-1 font-mono text-[10.5px] text-accent underline underline-offset-4 hover:opacity-80 cursor-pointer"
+                  >
+                    Did you mean {emailSuggestion}?
+                  </button>
+                ) : null}
               </div>
             </div>
 
             {/* Row 2: Purpose + Subject */}
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <label
                     htmlFor={fieldId('purpose')}
-                    className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
                   >
-                    Purpose <span className="text-gold" aria-hidden="true">*</span>
+                    <span>
+                      Purpose <span className="text-danger" aria-hidden="true">*</span>
+                    </span>
+                    {isFieldValid('purpose') ? (
+                      <Check className="h-3.5 w-3.5 text-valid" aria-label="Valid" />
+                    ) : null}
                   </label>
                   <span
                     id={hintId('purpose')}
@@ -626,29 +816,36 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                     name="purpose"
                     required
                     value={values.purpose}
-                    aria-invalid={showError('purpose') ? 'true' : 'false'}
+                    aria-invalid={isFieldInvalid('purpose') ? 'true' : 'false'}
                     aria-describedby={describedBy('purpose')}
+                    onFocus={() => handleFocus('purpose')}
                     onChange={(e) => {
                       const val = e.target.value
                       setValues((prev) => ({ ...prev, purpose: val }))
+                      setTouched((prev) => ({ ...prev, purpose: true }))
                       setSubmitError(null)
-                      if (touched.purpose) {
-                        const err = validateField('purpose', val)
-                        setErrors((prev) => {
-                          if (!err) {
-                            const next = { ...prev }
-                            delete next.purpose
-                            return next
-                          }
-                          return { ...prev, purpose: err }
-                        })
-                        if (!err) clearPoliteAnnouncementIfMatch('purpose')
-                      }
+                      const err = validateField('purpose', val)
+                      setErrors((prev) => {
+                        if (!err) {
+                          if (!prev.purpose) return prev
+                          const next = { ...prev }
+                          delete next.purpose
+                          return next
+                        }
+                        return { ...prev, purpose: err }
+                      })
+                      if (!err) clearPoliteAnnouncementIfMatch('purpose')
                     }}
                     onBlur={() => handleBlur('purpose', 'Purpose')}
                     className={`editorial-field editorial-select pr-10 ${
                       !values.purpose ? 'text-subtle' : 'text-ink'
-                    } ${showError('purpose') ? 'is-invalid' : ''}`}
+                    } ${
+                      isFieldInvalid('purpose')
+                        ? 'is-invalid'
+                        : isFieldValid('purpose')
+                          ? 'is-valid'
+                          : ''
+                    }`}
                   >
                     <option value="" disabled>
                       Choose a purpose…
@@ -666,7 +863,7 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                 </div>
                 <FieldFeedback
                   id={errorId('purpose')}
-                  error={showError('purpose') ? errors.purpose : undefined}
+                  error={isFieldInvalid('purpose') ? errors.purpose : undefined}
                 />
               </div>
 
@@ -674,9 +871,14 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <label
                     htmlFor={fieldId('subject')}
-                    className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
                   >
-                    Subject <span className="text-gold" aria-hidden="true">*</span>
+                    <span>
+                      Subject <span className="text-danger" aria-hidden="true">*</span>
+                    </span>
+                    {isFieldValid('subject') ? (
+                      <Check className="h-3.5 w-3.5 text-valid" aria-label="Valid" />
+                    ) : null}
                   </label>
                   <span
                     id={hintId('subject')}
@@ -701,17 +903,24 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                   maxLength={CONTACT_LIMITS.subject.maxChars}
                   placeholder="Role, project, or question"
                   value={values.subject}
-                  aria-invalid={showError('subject') ? 'true' : 'false'}
+                  aria-invalid={isFieldInvalid('subject') ? 'true' : 'false'}
                   aria-describedby={describedBy('subject')}
+                  onFocus={() => handleFocus('subject')}
                   onKeyDown={(e) => handleLimitedKeyDown('subject', e)}
                   onPaste={(e) => handlePaste('subject', e)}
                   onChange={(e) => applyFieldValue('subject', e.target.value)}
                   onBlur={() => handleBlur('subject', 'Subject')}
-                  className={`editorial-field ${showError('subject') ? 'is-invalid' : ''}`}
+                  className={`editorial-field ${
+                    isFieldInvalid('subject')
+                      ? 'is-invalid'
+                      : isFieldValid('subject')
+                        ? 'is-valid'
+                        : ''
+                  }`}
                 />
                 <FieldFeedback
                   id={errorId('subject')}
-                  error={showError('subject') ? errors.subject : undefined}
+                  error={isFieldInvalid('subject') ? errors.subject : undefined}
                   notice={limitNotices.subject}
                 />
               </div>
@@ -722,9 +931,14 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <label
                   htmlFor={fieldId('message')}
-                  className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink"
                 >
-                  Message <span className="text-gold" aria-hidden="true">*</span>
+                  <span>
+                    Message <span className="text-danger" aria-hidden="true">*</span>
+                  </span>
+                  {isFieldValid('message') ? (
+                    <Check className="h-3.5 w-3.5 text-valid" aria-label="Valid" />
+                  ) : null}
                 </label>
                 <span
                   id={hintId('message')}
@@ -747,17 +961,22 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                 maxLength={CONTACT_LIMITS.message.maxChars}
                 placeholder="Share a quick overview of the role, project scope, timeline, or question…"
                 value={values.message}
-                aria-invalid={showError('message') ? 'true' : 'false'}
+                aria-invalid={isFieldInvalid('message') ? 'true' : 'false'}
                 aria-describedby={describedBy('message')}
+                onFocus={() => handleFocus('message')}
                 onKeyDown={(e) => handleLimitedKeyDown('message', e)}
                 onPaste={(e) => handlePaste('message', e)}
                 onChange={(e) => applyFieldValue('message', e.target.value)}
                 onBlur={() => handleBlur('message', 'Message')}
                 className={`editorial-field min-h-[144px] resize-y py-3 leading-relaxed ${
-                  showError('message') ? 'is-invalid' : ''
+                  isFieldInvalid('message')
+                    ? 'is-invalid'
+                    : isFieldValid('message')
+                      ? 'is-valid'
+                      : ''
                 }`}
               />
-              {/* Smooth sapphire -> antique brass word-budget hairline */}
+              {/* Smooth sapphire -> brass word-budget hairline */}
               <div className="h-[2px] w-full bg-surface-subtle overflow-hidden" aria-hidden="true">
                 <div
                   className={`h-full transition-[width,background-color] duration-200 ${
@@ -768,12 +987,12 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
               </div>
               <FieldFeedback
                 id={errorId('message')}
-                error={showError('message') ? errors.message : undefined}
+                error={isFieldInvalid('message') ? errors.message : undefined}
                 notice={limitNotices.message}
               />
             </div>
 
-            {/* Submit error banner with direct mailto fallback */}
+            {/* Submit error banner with 3 instant zero-friction fallback options */}
             <AnimatePresence initial={false}>
               {submitError ? (
                 <motion.div
@@ -781,41 +1000,94 @@ export function ContactForm({ onShowToast }: ContactFormProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   role="alert"
-                  className="border border-gold-border bg-gold-soft p-4 text-xs leading-relaxed text-ink"
+                  className="border border-danger-border bg-danger-soft p-4 text-xs leading-relaxed text-ink"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
-                    <div>
-                      <p className="font-medium text-ink">{submitError}</p>
-                      <a
-                        href={buildMailtoHref(values)}
-                        className="ink-link mt-2 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.08em] text-accent"
-                      >
-                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Open pre-filled email app</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-danger">{submitError}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                        <a
+                          href={buildGmailComposeHref(values)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-9 items-center gap-1.5 border border-accent bg-accent px-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-canvas transition-opacity hover:opacity-90"
+                        >
+                          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Send via Gmail</span>
+                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <a
+                          href={buildMailtoHref(values)}
+                          className="inline-flex min-h-9 items-center gap-1.5 border border-line-strong bg-surface px-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink transition-colors hover:border-accent hover:text-accent"
+                        >
+                          <span>Email App</span>
+                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyFallback()}
+                          className="inline-flex min-h-9 items-center gap-1.5 border border-line-strong bg-surface px-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink transition-colors hover:border-accent hover:text-accent cursor-pointer"
+                        >
+                          {copiedFallback ? (
+                            <>
+                              <Check className="h-3 w-3 text-valid" aria-hidden="true" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              <span>Copy Message</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </motion.div>
               ) : null}
             </AnimatePresence>
 
-            {/* Footer submit bar */}
+            {/* Footer submit bar with live readiness summary */}
             <div className="flex flex-col-reverse items-start justify-between gap-4 border-t border-line pt-5 sm:flex-row sm:items-center">
-              <p className="font-mono text-[10.5px] leading-relaxed text-subtle">
-                Delivers directly to <span className="text-muted">{PROFILE.email}</span>
+              <p
+                id={readinessId}
+                className="font-mono text-[10.5px] leading-relaxed text-subtle"
+              >
+                {isFormValid ? (
+                  <span className="inline-flex items-center gap-1.5 text-valid">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>All 5 fields valid — ready to send to {PROFILE.email}</span>
+                  </span>
+                ) : (
+                  <span>
+                    Complete to send:{' '}
+                    <span className="text-muted">
+                      {missingFields.map((f) => FIELD_LABELS[f]).join(', ')}
+                    </span>
+                  </span>
+                )}
               </p>
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="ink-sweep-btn inline-flex min-h-12 w-full items-center justify-center gap-2 border border-ink bg-ink px-6 font-mono text-[11px] uppercase tracking-[0.12em] text-canvas hover:border-accent hover:text-canvas disabled:cursor-not-allowed disabled:opacity-65 sm:w-auto cursor-pointer"
+                disabled={!isFormValid || isSubmitting}
+                aria-describedby={readinessId}
+                className={`ink-sweep-btn inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 border px-6 font-mono text-[11px] uppercase tracking-[0.12em] sm:w-auto ${
+                  !isFormValid || isSubmitting
+                    ? 'cursor-not-allowed border-line-strong bg-surface-elevated text-subtle opacity-75'
+                    : 'cursor-pointer border-ink bg-ink text-canvas hover:border-accent hover:text-canvas'
+                }`}
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     <span>Sending…</span>
+                  </>
+                ) : !isFormValid ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Send Message</span>
                   </>
                 ) : (
                   <>
@@ -851,7 +1123,7 @@ function FieldFeedback({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -3 }}
           transition={{ duration: 0.16, ease: EDITORIAL_EASE }}
-          className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-gold"
+          className="mt-2 flex items-start gap-1.5 text-xs font-medium leading-snug text-danger"
         >
           <AlertCircle className="mt-[1px] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{error}</span>

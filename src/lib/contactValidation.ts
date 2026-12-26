@@ -12,6 +12,14 @@ export interface ContactValues {
 
 export type ContactErrors = Partial<Record<ContactFieldName, string>>
 
+export const FIELD_LABELS: Record<ContactFieldName, string> = {
+  name: 'Full Name',
+  email: 'Email',
+  purpose: 'Purpose',
+  subject: 'Subject',
+  message: 'Message',
+}
+
 export const PURPOSE_OPTIONS = [
   'Full-Time Engineering Role',
   'AI / RAG Consulting or Build',
@@ -36,6 +44,40 @@ export const CONTACT_REGEX = {
   // Starts with letter/number; allows standard prose punctuation in subject lines
   subject: /^[\p{L}\p{N}][\p{L}\p{N}\s.,!?'"():;&/+@#%-]*$/u,
 } as const
+
+const EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  'gmial.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmaill.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'gmail.cm': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahooo.com': 'yahoo.com',
+  'yahoo.con': 'yahoo.com',
+  'yhoo.com': 'yahoo.com',
+  'hotmial.com': 'hotmail.com',
+  'hotamil.com': 'hotmail.com',
+  'hotmail.con': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'outllok.com': 'outlook.com',
+  'outlook.con': 'outlook.com',
+  'iclod.com': 'icloud.com',
+  'icloud.con': 'icloud.com',
+  'protonmial.com': 'protonmail.com',
+}
+
+export function suggestEmailCorrection(rawEmail: string): string | null {
+  const trimmed = rawEmail.trim()
+  const atIndex = trimmed.indexOf('@')
+  if (atIndex <= 0 || atIndex !== trimmed.lastIndexOf('@')) return null
+  const local = trimmed.slice(0, atIndex)
+  const domain = trimmed.slice(atIndex + 1).toLowerCase()
+  const corrected = EMAIL_DOMAIN_TYPOS[domain]
+  return corrected ? `${local}@${corrected}` : null
+}
 
 export function countWords(value: string): number {
   const trimmed = value.trim()
@@ -237,9 +279,23 @@ export function validateAllFields(values: ContactValues): ContactErrors {
   return errors
 }
 
-export function getContactEndpoint(): string {
-  const override = import.meta.env.VITE_CONTACT_ENDPOINT?.trim()
-  return override || `https://formsubmit.co/ajax/${PROFILE.email}`
+export function getActiveMailProvider(): 'web3forms' | 'custom' | 'formsubmit' {
+  if (import.meta.env.VITE_WEB3FORMS_KEY?.trim()) return 'web3forms'
+  if (import.meta.env.VITE_CONTACT_ENDPOINT?.trim()) return 'custom'
+  return 'formsubmit'
+}
+
+export function formatPlainTextMessage(values: ContactValues): string {
+  const subject = `[Portfolio · ${values.purpose || 'Inquiry'}] ${values.subject.trim() || 'Hello Brijesh'}`
+  return [
+    `To: ${PROFILE.email}`,
+    `Subject: ${subject}`,
+    `Name: ${values.name.trim()}`,
+    `Email: ${values.email.trim()}`,
+    `Purpose: ${values.purpose}`,
+    '',
+    values.message.trim(),
+  ].join('\n')
 }
 
 export function buildMailtoHref(values: ContactValues): string {
@@ -258,6 +314,23 @@ export function buildMailtoHref(values: ContactValues): string {
   return `mailto:${PROFILE.email}?subject=${subject}&body=${body}`
 }
 
+export function buildGmailComposeHref(values: ContactValues): string {
+  const to = encodeURIComponent(PROFILE.email)
+  const su = encodeURIComponent(
+    `[Portfolio · ${values.purpose || 'Inquiry'}] ${values.subject.trim() || 'Hello Brijesh'}`,
+  )
+  const body = encodeURIComponent(
+    [
+      `Name: ${values.name.trim()}`,
+      `Email: ${values.email.trim()}`,
+      `Purpose: ${values.purpose}`,
+      '',
+      values.message.trim(),
+    ].join('\n'),
+  )
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${su}&body=${body}`
+}
+
 export interface SubmitResult {
   ok: boolean
   needsActivation?: boolean
@@ -270,15 +343,47 @@ export async function submitContactMessage(
 ): Promise<SubmitResult> {
   // Silent drop if bot filled the hidden honeypot field
   if (honeypot.trim().length > 0) {
-    return {
-      ok: true,
-      message: 'Message received.',
-    }
+    return { ok: true, message: 'Message received.' }
   }
 
-  const endpoint = getContactEndpoint()
+  const provider = getActiveMailProvider()
+  const web3Key = import.meta.env.VITE_WEB3FORMS_KEY?.trim()
+  const customEndpoint = import.meta.env.VITE_CONTACT_ENDPOINT?.trim()
+
+  const endpoint =
+    provider === 'web3forms'
+      ? 'https://api.web3forms.com/submit'
+      : provider === 'custom' && customEndpoint
+        ? customEndpoint
+        : `https://formsubmit.co/ajax/${PROFILE.email}`
+
+  const timeoutMs = provider === 'formsubmit' ? 6000 : 12000
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 15000)
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+
+  const payload =
+    provider === 'web3forms'
+      ? {
+          access_key: web3Key,
+          name: values.name.trim(),
+          email: values.email.trim(),
+          from_name: values.name.trim(),
+          subject: `[Portfolio · ${values.purpose}] ${values.subject.trim()}`,
+          purpose: values.purpose,
+          message: values.message.trim(),
+          botcheck: '',
+        }
+      : {
+          name: values.name.trim(),
+          email: values.email.trim(),
+          purpose: values.purpose,
+          subject: values.subject.trim(),
+          message: values.message.trim(),
+          _subject: `[Portfolio · ${values.purpose}] ${values.subject.trim()}`,
+          _template: 'table',
+          _captcha: 'false',
+          _honey: '',
+        }
 
   try {
     const response = await fetch(endpoint, {
@@ -288,37 +393,33 @@ export async function submitContactMessage(
         Accept: 'application/json',
       },
       signal: controller.signal,
-      body: JSON.stringify({
-        name: values.name.trim(),
-        email: values.email.trim(),
-        purpose: values.purpose,
-        subject: values.subject.trim(),
-        message: values.message.trim(),
-        _subject: `[Portfolio · ${values.purpose}] ${values.subject.trim()}`,
-        _template: 'table',
-        _captcha: 'false',
-        _honey: '',
-      }),
+      body: JSON.stringify(payload),
     })
 
     const data = (await response.json().catch(() => null)) as {
+      ok?: boolean
       success?: boolean | string
       message?: string
+      error?: string
     } | null
 
     const succeeded =
-      response.ok && (data?.success === true || data?.success === 'true' || data === null)
+      response.ok &&
+      (data?.success === true ||
+        data?.success === 'true' ||
+        data?.ok === true ||
+        data === null)
 
     if (!succeeded) {
       const serverMsg =
-        typeof data?.message === 'string' && data.message.trim()
-          ? data.message.trim()
-          : 'Could not send right now. Please try again or use your email app.'
+        (typeof data?.message === 'string' && data.message.trim()) ||
+        (typeof data?.error === 'string' && data.error.trim()) ||
+        'The mail relay did not accept the message right now. Send instantly via Gmail or your email app below.'
       return { ok: false, message: serverMsg }
     }
 
     const rawMsg = typeof data?.message === 'string' ? data.message : ''
-    const needsActivation = /activat/i.test(rawMsg)
+    const needsActivation = provider === 'formsubmit' && /activat/i.test(rawMsg)
 
     return {
       ok: true,
@@ -332,8 +433,10 @@ export async function submitContactMessage(
     return {
       ok: false,
       message: aborted
-        ? 'Request timed out. Please check your connection or send via your email app below.'
-        : 'Unable to reach the mail service right now. You can send directly using your email app below.',
+        ? provider === 'formsubmit'
+          ? 'The free mail relay (formsubmit.co) timed out. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.'
+          : 'Request timed out. Please try again or send via Gmail / your email app below.'
+        : 'Unable to reach the mail relay right now. Send your message instantly via Gmail, your email app, or copy it below — your draft is saved.',
     }
   } finally {
     window.clearTimeout(timer)
