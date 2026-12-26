@@ -95,7 +95,7 @@ export function CommandPalette({
         icon: Download,
         run: () => {
           const link = document.createElement('a')
-          link.href = `${import.meta.env.BASE_URL}resume.pdf`
+          link.href = `${import.meta.env.BASE_URL}resume.pdf?v=${PROFILE.resumeVersion}`
           link.download = 'Brijesh_Kasaudhan_Resume.pdf'
           link.click()
           onClose()

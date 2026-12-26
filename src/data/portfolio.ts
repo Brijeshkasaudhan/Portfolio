@@ -84,6 +84,7 @@ export const PROFILE = {
   githubUrl: 'https://github.com/Brijeshkasaudhan',
   linkedinUrl: 'https://www.linkedin.com/in/brijesh-kasaudhan-4b2668257/',
   avatarUrl: 'https://avatars.githubusercontent.com/u/152685900?v=4',
+  resumeVersion: '20261227',
   availability: 'Open to Software & AI Engineering Roles',
   heroHonor: 'Winner · AI Odyssey, IIT Kharagpur (2025)',
   degreeShort: 'B.Tech CSE — Cyber Security',

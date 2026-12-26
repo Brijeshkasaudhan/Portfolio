@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { ArrowUpRight, Download, FileText, X } from 'lucide-react'
 
+import { PROFILE } from '../data/portfolio'
+
 interface ResumeDialogProps {
   open: boolean
   onClose: () => void
@@ -8,7 +10,7 @@ interface ResumeDialogProps {
 
 export function ResumeDialog({ open, onClose }: ResumeDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf`
+  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf?v=${PROFILE.resumeVersion}`
 
   useEffect(() => {
     const dialog = dialogRef.current

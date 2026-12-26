@@ -25,7 +25,7 @@ export function ContactFooter({
   onShowToast,
   copiedEmail,
 }: ContactFooterProps) {
-  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf`
+  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf?v=${PROFILE.resumeVersion}`
 
   return (
     <>

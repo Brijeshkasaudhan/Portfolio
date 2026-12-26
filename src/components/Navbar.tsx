@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion'
 import { ArrowUpRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import type { ResolvedTheme } from '../hooks/useTheme'
 import type { VisitorStatus } from '../hooks/useVisitorCount'
+import { PROFILE } from '../data/portfolio'
 import { BrandLogo } from './BrandLogo'
 import { VisitorBadge } from './VisitorBadge'
 import { Magnetic } from './MotionPrimitives'
@@ -280,7 +281,7 @@ export function Navbar({
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-4">
               <VisitorBadge count={visitorCount} status={visitorStatus} variant="inline" />
               <a
-                href={`${import.meta.env.BASE_URL}resume.pdf`}
+                href={`${import.meta.env.BASE_URL}resume.pdf?v=${PROFILE.resumeVersion}`}
                 download="Brijesh_Kasaudhan_Resume.pdf"
                 onClick={() => setMobileOpen(false)}
                 className="ink-link-static text-xs font-medium text-ink"

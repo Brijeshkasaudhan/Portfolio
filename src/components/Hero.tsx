@@ -43,7 +43,7 @@ function useDelhiClock(): string {
 
 export function Hero({ onCopyEmail, onPreviewResume, copiedEmail }: HeroProps) {
   const delhiTime = useDelhiClock()
-  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf`
+  const resumeHref = `${import.meta.env.BASE_URL}resume.pdf?v=${PROFILE.resumeVersion}`
   const sectionRef = useRef<HTMLElement>(null)
 
   const { scrollYProgress } = useScroll({
